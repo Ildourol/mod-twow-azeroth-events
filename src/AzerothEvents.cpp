@@ -385,7 +385,8 @@ namespace
         if (action != "start")
         {
             sGameEventMgr.StopEvent(id, true);
-            sGameEventMgr.EnableEvent(id, false, false);
+            if (!restart && sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
+                sGameEventMgr.EnableEvent(id, false, false);
             if (sGameEventMgr.IsActiveEvent(id))
                 return { false, "native_failure", "The native stop did not make the event inactive." };
             if (!restart)
