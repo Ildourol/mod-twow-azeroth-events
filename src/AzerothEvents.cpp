@@ -1,5 +1,6 @@
 #include "Chat/Chat.h"
 #include "Config/Config.h"
+#include "Database/DatabaseEnv.h"
 #include "EventCatalogue.h"
 #include "Log.h"
 #include "ScriptObjects.h"
@@ -33,6 +34,7 @@ namespace
         bool enabled = false;
         bool manual = false;
         bool restart = false;
+        bool persist = false;
         uint32 refreshSeconds = 30;
         std::vector<uint16> eventIds;
     };
@@ -348,6 +350,65 @@ namespace
         return verb == "restart" ? "restart" : nullptr;
     }
 
+    void EnsurePersistenceTable()
+    {
+        WorldDatabase.Execute(
+            "CREATE TABLE IF NOT EXISTS `azeroth_events_overrides` ("
+            "`event_id` SMALLINT UNSIGNED NOT NULL PRIMARY KEY,"
+            "`action` VARCHAR(16) NOT NULL,"
+            "`updated_at` BIGINT UNSIGNED NOT NULL"
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    void SaveOverride(uint16 id, char const* action)
+    {
+        if (!settings.persist)
+            return;
+        EnsurePersistenceTable();
+        auto const nowEpoch = static_cast<unsigned long long>(std::max<std::time_t>(0, std::time(nullptr)));
+        WorldDatabase.PExecute(
+            "INSERT INTO `azeroth_events_overrides` (`event_id`, `action`, `updated_at`) "
+            "VALUES (%u, '%s', %llu) ON DUPLICATE KEY UPDATE `action` = '%s', `updated_at` = VALUES(`updated_at`)",
+            id, action, nowEpoch, action);
+    }
+
+    void ApplyPersistedOverrides()
+    {
+        if (!settings.enabled || !settings.manual || !settings.persist)
+            return;
+        EnsurePersistenceTable();
+        std::unique_ptr<QueryResult> result(WorldDatabase.Query("SELECT `event_id`, `action` FROM `azeroth_events_overrides`"));
+        if (!result)
+            return;
+        uint32 applied = 0;
+        do
+        {
+            Field* fields = result->Fetch();
+            uint16 const id = fields[0].GetUInt16();
+            std::string const action = fields[1].GetCppString();
+            if (!sGameEventMgr.IsValidEvent(id) || !IsAllowlisted(id))
+                continue;
+            auto const& event = sGameEventMgr.GetEventMap()[id];
+            if (event.hardcoded != 0)
+                continue;
+            if (action == "start")
+            {
+                if (event.disabled != 0)
+                    sGameEventMgr.EnableEvent(id, true, false);
+                sGameEventMgr.StartEvent(id, true, false);
+                ++applied;
+            }
+            else if (action == "stop")
+            {
+                sGameEventMgr.StopEvent(id, true);
+                if (sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
+                    sGameEventMgr.EnableEvent(id, false, false);
+                ++applied;
+            }
+        } while (result->NextRow());
+        sLog.outInfo("[AzerothEvents] applied %u persisted lifecycle override(s)", applied);
+    }
+
     Result Lifecycle(AccountRequests& recent, uint32 request, uint16 id, std::string_view action, Clock::time_point now)
     {
         if (request)
@@ -390,7 +451,10 @@ namespace
             if (sGameEventMgr.IsActiveEvent(id))
                 return { false, "native_failure", "The native stop did not make the event inactive." };
             if (!restart)
+            {
+                SaveOverride(id, "stop");
                 return { true, "stopped", "Event stopped." };
+            }
         }
 
         if (sGameEventMgr.GetEventMap()[id].disabled != 0)
@@ -399,6 +463,7 @@ namespace
         if (!sGameEventMgr.IsActiveEvent(id))
             return { false, "native_failure", restart ? "The event stopped but remained inactive after the restart attempt."
                                                        : "The native start did not make the event active." };
+        SaveOverride(id, "start");
         return { true, restart ? "restarted" : "started", restart ? "Event restarted." : "Event started." };
     }
 
@@ -502,7 +567,8 @@ namespace
         {
                 response.Text("Azeroth Events v2. Enabled=" + std::to_string(settings.enabled) +
                 ", ready=" + std::to_string(ready) + ", manual=" + std::to_string(settings.manual) +
-                ", restart=" + std::to_string(settings.restart) + ", history=" + std::to_string(auditHistory.size()));
+                ", restart=" + std::to_string(settings.restart) + ", persist=" + std::to_string(settings.persist) +
+                ", history=" + std::to_string(auditHistory.size()));
             return true;
         }
         else if (!settings.enabled || !ready)
@@ -592,6 +658,7 @@ namespace
                 events.end(), [](GameEventData const& event) { return event.isValid(); }));
             ready = true;
             sLog.outInfo("[AzerothEvents] native catalogue has %u valid events", count);
+            ApplyPersistedOverrides();
         }
 
         void OnShutdown() override
@@ -608,11 +675,12 @@ namespace
             bool const enableOk = ReadSwitch("AzerothEvents.Enable", next.enabled);
             bool const manualOk = ReadSwitch("AzerothEvents.AllowManualLifecycle", next.manual);
             bool const restartOk = ReadSwitch("AzerothEvents.AllowRestart", next.restart);
+            bool const persistOk = ReadSwitch("AzerothEvents.PersistLifecycle", next.persist, "0");
             bool const allowlistOk = ReadAllowlist(next.eventIds);
             auto const refresh = sConfig.GetStringDefault("AzerothEvents.RefreshSeconds", "30");
             bool const refreshOk = ParseNumber(refresh, 300, next.refreshSeconds) &&
                 (next.refreshSeconds == 0 || next.refreshSeconds >= 5);
-            if (!enableOk || !manualOk || !restartOk || !refreshOk || !allowlistOk)
+            if (!enableOk || !manualOk || !restartOk || !persistOk || !refreshOk || !allowlistOk)
             {
                 if (!refreshOk)
                     sLog.outError("[AzerothEvents] RefreshSeconds must be 0 or an integer from 5 to 300");
@@ -623,9 +691,10 @@ namespace
                 return;
             }
             settings = next;
-            sLog.outInfo("[AzerothEvents] enabled=%u manual=%u restart=%u refresh-seconds=%u",
+            sLog.outInfo("[AzerothEvents] enabled=%u manual=%u restart=%u persist=%u refresh-seconds=%u",
                 unsigned(settings.enabled), unsigned(settings.enabled && settings.manual),
-                unsigned(settings.enabled && settings.manual && settings.restart), settings.refreshSeconds);
+                unsigned(settings.enabled && settings.manual && settings.restart),
+                unsigned(settings.enabled && settings.manual && settings.persist), settings.refreshSeconds);
         }
 
     };
