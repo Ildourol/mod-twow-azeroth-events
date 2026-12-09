@@ -1,0 +1,11 @@
+## Interface: 11200
+## Title: Azeroth Events
+## Notes: Inspect and manage existing realm events.
+## Version: 0.2.1
+## SavedVariables: AzerothEventsDB
+
+Localization.lua
+Protocol.lua
+Core.lua
+Travel.lua
+UI.lua
