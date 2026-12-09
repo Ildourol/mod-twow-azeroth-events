@@ -340,11 +340,11 @@ local status = label(window, Text.idle, "GameFontHighlightSmall", 23, -455, 651,
 
 local detailsTitle = label(window, Text.noSelection, "GameFontNormal", 387, -93, 286, 42)
 local detailsState = label(window, "", "GameFontHighlightSmall", 389, -139, 280, 20)
-local detailBody = label(window, "", "GameFontHighlightSmall", 389, -164, 282, 200)
-local detailRefresh = button("Inspect", Text.refreshStatus, window, 387, -375, 131, function()
+local detailBody = label(window, "", "GameFontHighlightSmall", 389, -164, 282, 178)
+local detailRefresh = button("Inspect", Text.refreshStatus, window, 387, -348, 131, function()
     Addon.Inspect("status")
 end)
-local favorite = button("Favorite", Text.addFavorite, window, 525, -375, 144, function()
+local favorite = button("Favorite", Text.addFavorite, window, 525, -348, 144, function()
     local id = Addon.selected
     if id then
         local favorites = Addon.settings.favorites
@@ -366,28 +366,34 @@ local function confirm(verb)
     Addon.confirmation = { id = event.id, verb = verb }
     StaticPopup_Show(DialogKey, string.format(Text.confirm, Text[verb], eventName(event), event.id))
 end
-operationButtons.start = button("Start", Text.start, window, 387, -408, 67, function() confirm("start") end)
-operationButtons.stop = button("Stop", Text.stop, window, 458, -408, 67, function() confirm("stop") end)
-operationButtons.restart = button("Restart", Text.restart, window, 529, -408, 67, function() confirm("restart") end)
+operationButtons.start = button("Start", Text.start, window, 387, -378, 91, function() confirm("start") end)
+operationButtons.stop = button("Stop", Text.stop, window, 482, -378, 91, function() confirm("stop") end)
+operationButtons.restart = button("Restart", Text.restart, window, 577, -378, 92, function() confirm("restart") end)
 
 local TravelDialog = "AZEROTHEVENTS_CONFIRM_TRAVEL"
 local travelSelection
-local travel = button("Teleport", "Teleport", window, 600, -408, 69, function()
+local function confirmTravel(faction)
     local row = Addon.SelectedRow()
-    local destination = Addon.TravelDestination(row)
+    local destination = Addon.TravelDestination(row, faction)
     if destination then
-        travelSelection = row.id
+        travelSelection = { id = row.id, faction = faction }
         StaticPopup_Show(TravelDialog, destination[1])
     end
+end
+local travelAlliance = button("TeleportAlliance", "Teleport Alliance", window, 387, -408, 138, function()
+    confirmTravel("Alliance")
+end)
+local travelHorde = button("TeleportHorde", "Teleport Horde", window, 531, -408, 138, function()
+    confirmTravel("Horde")
 end)
 StaticPopupDialogs[TravelDialog] = {
     text = "Teleport to %s using your realm's GM command?",
     button1 = ACCEPT, button2 = CANCEL, timeout = 0, hideOnEscape = true,
     OnAccept = function()
-        local id = travelSelection
+        local selection = travelSelection
         travelSelection = nil
-        if id then
-            Addon.TravelToSelection(id)
+        if selection then
+            Addon.TravelToSelection(selection.id, selection.faction)
         end
     end,
     OnCancel = function() travelSelection = nil end,
@@ -717,8 +723,9 @@ local function renderActions(preference, busy)
     for verb, control in pairs(operationButtons) do
         setEnabled(control, not showHelp and Addon.CanOperate(verb))
     end
-    setEnabled(travel, not busy and not showHelp and Addon.connection == "ready"
-        and not Addon.stale and Addon.TravelDestination(selected))
+    local canTravel = not busy and not showHelp and Addon.connection == "ready" and not Addon.stale
+    setEnabled(travelAlliance, canTravel and Addon.TravelDestination(selected, "Alliance"))
+    setEnabled(travelHorde, canTravel and Addon.TravelDestination(selected, "Horde"))
 end
 
 function Addon.Render()

@@ -14,7 +14,8 @@ local destinations = {
     [5] = { name = "Darkmoon Faire (Mulgore)",
         site = { "Darkmoon Faire, Mulgore", ".go xyz -1574.88 139.981 -7.72747 1" } },
     [6] = { name = "Fireworks",
-        site = { "Fireworks", ".go xyz -8862.080 653.898 96.200 0" } },
+        Alliance = { "Fireworks, Stormwind", ".go xyz -8862.08 653.898 96.1996 0" },
+        Horde = { "Fireworks, Orgrimmar", ".go xyz 1503.49 -4409.13 21.9491 1" } },
     [7] = { name = "Lunar Festival",
         site = { "Lunar Festival", ".go xyz 0.000 1.000 2809.420 0" } },
     [8] = { name = "Love is in the Air",
@@ -48,7 +49,8 @@ local destinations = {
     [20] = { name = "Call to Arms: Arathi Basin",
         site = { "Call to Arms: Arathi Basin", ".go xyz 0.000 0.000 -8840.630 0" } },
     [21] = { name = "Feast of Winter Veil: Gifts",
-        site = { "Feast of Winter Veil: Gifts", ".go xyz -4919.580 -980.674 501.460 0" } },
+        Alliance = { "Winter Veil Gifts, Ironforge", ".go xyz -4915.18 -978.104 501.451 0" },
+        Horde = { "Winter Veil Gifts, Orgrimmar", ".go xyz 1625.77 -4413.86 16.0883 1" } },
     [22] = { name = "AQ War Effort (NPC & GO 'Initial')",
         site = { "AQ War Effort (NPC & GO 'Initial')", ".go xyz 0.000 0.000 -8813.400 0" } },
     [23] = { name = "Darkmoon Faire Building (Elwynn) (TODO)",
@@ -62,7 +64,8 @@ local destinations = {
         Alliance = { "Stormwind", ".go xyz -8833.38 628.628 94.0066 0" },
         Horde = { "Orgrimmar", ".go xyz 1629.36 -4373.39 31.2564 1" } },
     [28] = { name = "Noblegarden",
-        site = { "Noblegarden", ".go xyz -9664.850 143.489 46.754 0" } },
+        Alliance = { "Noblegarden, Ironforge", ".go xyz -5098.15 -828.558 499.252 0" },
+        Horde = { "Noblegarden, Thunder Bluff", ".go xyz -1134.76 -10.2004 143.376 1" } },
     [29] = { name = "Edge of Madness, Gri'lek",
         site = { "Edge of Madness, Gri'lek", ".go xyz -11924.500 -1900.150 66.732 309" } },
     [30] = { name = "Edge of Madness, Hazza'rah",
@@ -84,7 +87,8 @@ local destinations = {
     [38] = { name = "Chinese New Year",
         site = { "Chinese New Year", ".go xyz 0.000 1.000 8651.920 0" } },
     [39] = { name = "Post Firework Toasting Goblets",
-        site = { "Post Firework Toasting Goblets", ".go xyz 1806.010 246.297 61.656 0" } },
+        Alliance = { "Toasting Goblets, Stormwind", ".go xyz -8827.77 629.568 95.1296 0" },
+        Horde = { "Toasting Goblets, Thunder Bluff", ".go xyz -1278.52 110.874 131.757 1" } },
     [40] = { name = "Stranglethorn Fishing Extravaganza: The Crew",
         site = { "Stranglethorn Fishing Extravaganza: The Crew", ".go xyz 0.000 0.000 -14435.100 0" } },
     [41] = { name = "July 4th Fireworks Spectacular (US Only)",
@@ -152,7 +156,8 @@ local destinations = {
     [75] = { name = "Elemental Invasion: Princess Tempestria (Winterspring)",
         site = { "Elemental Invasion: Princess Tempestria (Wint...", ".go xyz 0.000 1.000 6512.860 0" } },
     [78] = { name = "Hourly Bells",
-        site = { "Hourly Bells", ".go xyz -4823.930 -1232.630 526.617 0" } },
+        Alliance = { "Hourly Bells, Ironforge", ".go xyz -4905.58 -983.354 517.252 0" },
+        Horde = { "Hourly Bells, Orgrimmar", ".go xyz 1664.67 -4345.98 40.3659 1" } },
     [80] = { name = "Scourge Invasion - Skeleton spawn / Quest activation lvl 9-11",
         site = { "Scourge Invasion - Skeleton spawn / Quest act...", ".go xyz 0.000 0.000 -4935.450 0" } },
     [81] = { name = "Scourge Invasion - Boss in instance activation",
@@ -208,21 +213,21 @@ local destinations = {
         site = { "Cenarion Hold, Silithus", ".go xyz -6818.09 733.814 41.5661 1" } },
 }
 
-function Addon.TravelDestination(row)
+function Addon.TravelDestination(row, faction)
     local event = row and destinations[row.id]
     if not event or event.name ~= row.description then
         return nil
     end
-    local faction = UnitFactionGroup("player")
-    return event.site or event[faction]
+    local side = faction or UnitFactionGroup("player")
+    return event.site or event[side]
 end
 
-function Addon.TravelToSelection(id)
+function Addon.TravelToSelection(id, faction)
     if Addon.connection ~= "ready" or Addon.stale or Addon.pending or Addon.job then
         return false
     end
     local row = Addon.SelectedRow()
-    local destination = row and row.id == id and Addon.TravelDestination(row)
+    local destination = row and row.id == id and Addon.TravelDestination(row, faction)
     local name = UnitName("player")
     if not destination or not name then
         return false
