@@ -34,6 +34,7 @@ namespace
         bool enabled = false;
         bool manual = false;
         bool restart = false;
+        bool inMemoryOnly = true;
         bool persist = false;
         uint32 refreshSeconds = 30;
         std::vector<uint16> eventIds;
@@ -567,7 +568,8 @@ namespace
         {
                 response.Text("Azeroth Events v2. Enabled=" + std::to_string(settings.enabled) +
                 ", ready=" + std::to_string(ready) + ", manual=" + std::to_string(settings.manual) +
-                ", restart=" + std::to_string(settings.restart) + ", persist=" + std::to_string(settings.persist) +
+                ", restart=" + std::to_string(settings.restart) + ", inMemory=" + std::to_string(settings.inMemoryOnly) +
+                ", persist=" + std::to_string(settings.persist) +
                 ", history=" + std::to_string(auditHistory.size()));
             return true;
         }
@@ -675,12 +677,13 @@ namespace
             bool const enableOk = ReadSwitch("AzerothEvents.Enable", next.enabled);
             bool const manualOk = ReadSwitch("AzerothEvents.AllowManualLifecycle", next.manual);
             bool const restartOk = ReadSwitch("AzerothEvents.AllowRestart", next.restart);
+            bool const inMemoryOk = ReadSwitch("AzerothEvents.InMemoryOnly", next.inMemoryOnly, "1");
             bool const persistOk = ReadSwitch("AzerothEvents.PersistLifecycle", next.persist, "0");
             bool const allowlistOk = ReadAllowlist(next.eventIds);
             auto const refresh = sConfig.GetStringDefault("AzerothEvents.RefreshSeconds", "30");
             bool const refreshOk = ParseNumber(refresh, 300, next.refreshSeconds) &&
                 (next.refreshSeconds == 0 || next.refreshSeconds >= 5);
-            if (!enableOk || !manualOk || !restartOk || !persistOk || !refreshOk || !allowlistOk)
+            if (!enableOk || !manualOk || !restartOk || !inMemoryOk || !persistOk || !refreshOk || !allowlistOk)
             {
                 if (!refreshOk)
                     sLog.outError("[AzerothEvents] RefreshSeconds must be 0 or an integer from 5 to 300");
@@ -690,11 +693,14 @@ namespace
                 settings = {};
                 return;
             }
+            if (next.persist && next.inMemoryOnly)
+                next.inMemoryOnly = false;
             settings = next;
-            sLog.outInfo("[AzerothEvents] enabled=%u manual=%u restart=%u persist=%u refresh-seconds=%u",
+            sLog.outInfo("[AzerothEvents] enabled=%u manual=%u restart=%u in-memory=%u persist=%u refresh-seconds=%u",
                 unsigned(settings.enabled), unsigned(settings.enabled && settings.manual),
                 unsigned(settings.enabled && settings.manual && settings.restart),
-                unsigned(settings.enabled && settings.manual && settings.persist), settings.refreshSeconds);
+                unsigned(settings.inMemoryOnly), unsigned(settings.enabled && settings.manual && settings.persist),
+                settings.refreshSeconds);
         }
 
     };

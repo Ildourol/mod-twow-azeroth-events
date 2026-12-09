@@ -13,9 +13,12 @@ AzerothEvents.ManualEventIds = ""
 # Also permit restart for manageable events.
 AzerothEvents.AllowRestart = 1
 
-# Persist manual start/stop/restart overrides across server restarts.
-# 0 (default): temporary in-memory only; server restart restores stock schedule.
-# 1: store overrides in azeroth_events_overrides and re-apply on startup.
+# Keep manual start/stop/restart changes in RAM only (default 1 = ON).
+# On server restart, events disappear from manual state and return to their normal schedule.
+AzerothEvents.InMemoryOnly = 1
+
+# Persist manual start/stop/restart overrides across server restarts (default 0 = OFF).
+# Set to 1 (and InMemoryOnly = 0) to re-apply overrides after a server restart.
 AzerothEvents.PersistLifecycle = 0
 
 # Automatic refresh hint for open v2 addons, in seconds. 0 disables polling.
