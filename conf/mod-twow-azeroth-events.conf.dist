@@ -1,0 +1,26 @@
+[ModuleConf]
+
+# Enable in-game administrator discovery and status commands.
+AzerothEvents.Enable = 1
+
+# Permit manual start/stop for all non-hardcoded valid native events.
+AzerothEvents.AllowManualLifecycle = 1
+
+# Optional comma-separated event IDs (maximum 32 distinct positive IDs).
+# Leave empty to allow all non-hardcoded valid events.
+AzerothEvents.ManualEventIds = ""
+
+# Also permit restart for manageable events.
+AzerothEvents.AllowRestart = 1
+
+# Keep manual start/stop/restart changes in RAM only (default 1 = ON).
+# On server restart, events disappear from manual state and return to their normal schedule.
+AzerothEvents.InMemoryOnly = 1
+
+# Persist manual start/stop/restart overrides across server restarts (default 0 = OFF).
+# Set to 1 (and InMemoryOnly = 0) to re-apply overrides after a server restart.
+AzerothEvents.PersistLifecycle = 0
+
+# Automatic refresh hint for open v2 addons, in seconds. 0 disables polling.
+# Valid active intervals are 5 through 300 seconds.
+AzerothEvents.RefreshSeconds = 30
