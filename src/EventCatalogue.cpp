@@ -154,16 +154,12 @@ namespace AzerothEvents
         {
             if (record->category == 'A')
             {
-                if (event.requiredPhase != 0)
-                    return 'C';
                 if (event.hardcoded != 0)
                     return 'B';
             }
             return record->category;
         }
 
-        if (event.requiredPhase != 0)
-            return 'C';
         if (event.hardcoded != 0)
             return 'B';
         return 'E';
@@ -181,9 +177,6 @@ namespace AzerothEvents
     {
         if (!event.isValid())
             return "Event has an invalid zero-length schedule.";
-
-        if (event.requiredPhase != 0)
-            return "Event is gated by a realm content phase.";
 
         char const category = Classify(id, event);
         if (category == 'D')

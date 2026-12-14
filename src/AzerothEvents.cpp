@@ -240,7 +240,7 @@ namespace
         if (response.version == 2)
         {
             auto const fields = std::string(event.hardcoded ? "1|" : "0|") +
-                std::to_string(event.requiredPhase) + '|' + Epoch(event.start) + '|' + Epoch(event.end) + '|' +
+                "0|" + Epoch(event.start) + '|' + Epoch(event.end) + '|' +
                 std::to_string(event.occurence) + '|' + std::to_string(event.length) + '|' + metadata.origin + '|' +
                 std::to_string(metadata.parent) + '|' + metadata.children + '|';
             // Reserve room for the longest envelope and preserve every numeric field.
@@ -252,7 +252,7 @@ namespace
         else
         {
             response.Text(std::string(event.hardcoded ? "Hardcoded" : "Standard") + ", origin " + metadata.origin +
-                ", required phase " + std::to_string(event.requiredPhase) + ", duration " +
+                ", required phase 0, duration " +
                 std::to_string(event.length) + " min, recurrence " + std::to_string(event.occurence) + " min");
             response.Text("Loaded schedule (Unix seconds): " + Epoch(event.start) + " to " + Epoch(event.end) +
                 ". Parent: " + std::to_string(metadata.parent) + ". Children: " + metadata.children);
@@ -395,7 +395,7 @@ namespace
             if (action == "start")
             {
                 if (event.disabled != 0)
-                    sGameEventMgr.EnableEvent(id, true, false);
+                    sGameEventMgr.EnableEvent(id, true);
                 sGameEventMgr.StartEvent(id, true, false);
                 ++applied;
             }
@@ -403,7 +403,7 @@ namespace
             {
                 sGameEventMgr.StopEvent(id, true);
                 if (sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
-                    sGameEventMgr.EnableEvent(id, false, false);
+                    sGameEventMgr.EnableEvent(id, false);
                 ++applied;
             }
         } while (result->NextRow());
@@ -448,7 +448,7 @@ namespace
         {
             sGameEventMgr.StopEvent(id, true);
             if (!restart && sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
-                sGameEventMgr.EnableEvent(id, false, false);
+                sGameEventMgr.EnableEvent(id, false);
             if (sGameEventMgr.IsActiveEvent(id))
                 return { false, "native_failure", "The native stop did not make the event inactive." };
             if (!restart)
@@ -459,7 +459,7 @@ namespace
         }
 
         if (sGameEventMgr.GetEventMap()[id].disabled != 0)
-            sGameEventMgr.EnableEvent(id, true, false);
+            sGameEventMgr.EnableEvent(id, true);
         sGameEventMgr.StartEvent(id, true, false);
         if (!sGameEventMgr.IsActiveEvent(id))
             return { false, "native_failure", restart ? "The event stopped but remained inactive after the restart attempt."
@@ -634,8 +634,9 @@ namespace
 
         std::vector<ChatCommand> GetCommands() const override
         {
-            return {{ "azerothevents", SEC_ADMINISTRATOR, false, nullptr, "Usage: .azerothevents help",
-                      nullptr, 0, "", 0, &HandleCommand }};
+            ChatCommand cmd("azerothevents", SEC_ADMINISTRATOR, false, nullptr, "Usage: .azerothevents help", nullptr);
+            cmd.ModuleHandler = &HandleCommand;
+            return { cmd };
         }
     };
 

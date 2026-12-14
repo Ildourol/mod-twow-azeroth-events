@@ -1,0 +1,18 @@
+# Maintenance and release handoff
+
+Azeroth Events is a native event management layer for the supplied Tortoise WoW core and Turtle WoW 1.18.1. The repository is `mod-twow-azeroth-events`. The read-only core and bots references are the sibling `tortoise-wow` and `TortoiseBots` directories. Exact snapshots and evidence are recorded in [development status](DEVELOPMENT_STATUS.md) and the [core audit](CORE_API_AUDIT.md).
+
+## Current implementation
+
+- `src/AzerothEvents.cpp` registers `.azerothevents` and the world lifecycle hooks, validates user and request, and exposes typed `help`, `list`, `active`, `info`, `status`, `start`, `stop`, `restart`, `refresh`, `history`, and `diagnostics` commands. Existing `.reload config` drives atomic module config validation. Existing `.event` retains native behavior.
+- `src/EventCatalogue.*` assigns metadata for the 97 stock rows and safe fallback behavior for custom IDs. The stock matrix has 5 standard candidates, 33 special, 26 progression, 29 dependent or internal, and 4 unverified. Four reviewed rows can expose start/stop and stock Children's Week can expose restart. All require opt-in configuration and appropriate live state. See the [safety matrix](EVENT_SAFETY_MATRIX.md) and [lifecycle contract](EVENT_LIFECYCLE.md).
+- The [v2 wire protocol](ADDON_PROTOCOL.md) uses in-game administrator self-whisper commands and private system replies. V1 support remains for the prior addon. The v2 addon under `addon/AzerothEvents` provides catalogue, active, favorites and history views plus sorting, search, filters, settings, state details, and confirmation. [User guide](ADDON_USER_GUIDE.md)
+- Management history is volatile and limited to module lifecycle attempts. Delayed requests and temporary enablement are unavailable. [Configuration](CONFIGURATION.md), [known limitations](KNOWN_LIMITATIONS.md)
+
+## Remaining verification
+
+1. Follow the [validation report](VALIDATION_REPORT.md) and [installation instructions](INSTALLATION.md) for branch build evidence. Keep separate source snapshots and build directories. The local Windows Ninja configuration uses Release, static linkage, Eluna off, and the existing vcpkg toolchain. Rebuild the generated static loader and `mangosd` from the exact distributed source before deployment.
+2. Run `python -m unittest discover -s tests -p 'test_*.py' -v` and `python -c "from lupa.lua51 import LuaRuntime; LuaRuntime().execute('dofile([[tests/addon_foundation.lua]])')"` from the module root. Regenerate stock JSON with `python scripts/audit_events.py` as needed.
+3. Use a disposable realm with stock world data to test private chat transport, fresh install, permission rejection, native catalogue/status, allowlist/rate/replay controls, reload, history, and malformed input. Test source-approved start/stop on both sides of the calendar boundary and restart only for `10` after verifying native quest completion is preserved. Observe server restart and external native changes in the active view. [Test matrix](TEST_PLAN.md)
+4. Open the addon on the real Turtle WoW 1.18.1 client. Verify TOC loading, minimap and slash opening, drag/resize behavior at supported resolutions, confirmation visibility, UTF-8 description display, status timeout and scroll, periodic refresh while visible, and v1/v2 mismatch behavior. The interpreted tests simulate client calls and protocol lines.
+5. Review archive scope and licensing, document supported configurations, and check clean core and bots references before user-authorized release. Keep all original gameplay, world definitions and progression outside the change scope.
