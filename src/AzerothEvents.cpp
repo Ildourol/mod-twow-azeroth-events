@@ -375,7 +375,7 @@ namespace
 
     void ApplyPersistedOverrides()
     {
-        if (!settings.enabled || !settings.manual || !settings.persist)
+        if (!settings.enabled || !settings.manual || !settings.persist || settings.inMemoryOnly)
             return;
         EnsurePersistenceTable();
         std::unique_ptr<QueryResult> result(WorldDatabase.Query("SELECT `event_id`, `action` FROM `azeroth_events_overrides`"));
@@ -447,7 +447,10 @@ namespace
         if (action != "start")
         {
             sGameEventMgr.StopEvent(id, true);
-            if (!restart && sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
+            // Native EnableEvent persists `game_event.disabled`. Only touch the
+            // stock row when the operator explicitly left in-memory-only mode.
+            if (!restart && !settings.inMemoryOnly &&
+                sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
                 sGameEventMgr.EnableEvent(id, false);
             if (sGameEventMgr.IsActiveEvent(id))
                 return { false, "native_failure", "The native stop did not make the event inactive." };
@@ -459,7 +462,12 @@ namespace
         }
 
         if (sGameEventMgr.GetEventMap()[id].disabled != 0)
+        {
+            if (settings.inMemoryOnly)
+                return { false, "disabled_event",
+                    "Event is disabled in the native catalogue; enable it natively or disable InMemoryOnly before starting it." };
             sGameEventMgr.EnableEvent(id, true);
+        }
         sGameEventMgr.StartEvent(id, true, false);
         if (!sGameEventMgr.IsActiveEvent(id))
             return { false, "native_failure", restart ? "The event stopped but remained inactive after the restart attempt."
@@ -695,7 +703,10 @@ namespace
                 return;
             }
             if (next.persist && next.inMemoryOnly)
-                next.inMemoryOnly = false;
+            {
+                sLog.outError("[AzerothEvents] PersistLifecycle=1 requires InMemoryOnly=0; persistence disabled for this run.");
+                next.persist = false;
+            }
             settings = next;
             sLog.outInfo("[AzerothEvents] enabled=%u manual=%u restart=%u in-memory=%u persist=%u refresh-seconds=%u",
                 unsigned(settings.enabled), unsigned(settings.enabled && settings.manual),

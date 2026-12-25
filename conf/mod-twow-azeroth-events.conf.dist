@@ -15,10 +15,15 @@ AzerothEvents.AllowRestart = 1
 
 # Keep manual start/stop/restart changes in RAM only (default 1 = ON).
 # On server restart, events disappear from manual state and return to their normal schedule.
+# With 1, manual lifecycle never writes game_event.disabled and refuses to start
+# events that are disabled in the native catalogue; override with 0 only when
+# you accept native game_event row changes.
 AzerothEvents.InMemoryOnly = 1
 
 # Persist manual start/stop/restart overrides across server restarts (default 0 = OFF).
-# Set to 1 (and InMemoryOnly = 0) to re-apply overrides after a server restart.
+# Requires InMemoryOnly = 0; setting PersistLifecycle = 1 while InMemoryOnly = 1
+# logs an error and leaves persistence disabled for that run.
+# Set both PersistLifecycle = 1 and InMemoryOnly = 0 to re-apply overrides after a server restart.
 AzerothEvents.PersistLifecycle = 0
 
 # Automatic refresh hint for open v2 addons, in seconds. 0 disables polling.
