@@ -36,7 +36,7 @@ namespace
         bool restart = false;
         bool inMemoryOnly = true;
         bool persist = false;
-        uint32 refreshSeconds = 30;
+        uint32 refreshSeconds = 0;
         std::vector<uint16> eventIds;
     };
 
@@ -67,6 +67,7 @@ namespace
     // Administrator chat and the world lifecycle hooks run on the world thread.
     Settings settings;
     bool ready = false;
+    bool persistenceTableReady = false;
     std::unordered_map<uint32, AccountRequests> accountRequests;
     Clock::time_point nextRequestCleanup{};
     std::deque<AuditEntry> auditHistory;
@@ -351,14 +352,22 @@ namespace
         return verb == "restart" ? "restart" : nullptr;
     }
 
+    bool CanCheckSchedule(GameEventData const& event)
+    {
+        return event.occurence != 0 && event.occurence <= ((std::numeric_limits<uint32>::max)() / MINUTE);
+    }
+
     void EnsurePersistenceTable()
     {
+        if (persistenceTableReady)
+            return;
         WorldDatabase.Execute(
             "CREATE TABLE IF NOT EXISTS `azeroth_events_overrides` ("
             "`event_id` SMALLINT UNSIGNED NOT NULL PRIMARY KEY,"
             "`action` VARCHAR(16) NOT NULL,"
             "`updated_at` BIGINT UNSIGNED NOT NULL"
             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        persistenceTableReady = true;
     }
 
     void SaveOverride(uint16 id, char const* action)
@@ -402,7 +411,7 @@ namespace
             else if (action == "stop")
             {
                 sGameEventMgr.StopEvent(id, true);
-                if (sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
+                if (CanCheckSchedule(event) && sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
                     sGameEventMgr.EnableEvent(id, false);
                 ++applied;
             }
@@ -417,13 +426,10 @@ namespace
             auto const& ids = recent.lifecycleIds;
             if (std::find(ids.begin(), ids.end(), request) != ids.end())
                 return { false, "duplicate", "Duplicate lifecycle request. Refresh status before retrying." };
-            recent.lifecycleIds[recent.nextId] = request;
-            recent.nextId = (recent.nextId + 1) % ids.size();
         }
 
         if (recent.lastMutation != Clock::time_point{} && now - recent.lastMutation < std::chrono::seconds(2))
             return { false, "rate_limited", "Wait two seconds between lifecycle requests." };
-        recent.lastMutation = now;
 
         auto const& event = sGameEventMgr.GetEventMap()[id];
         if (!settings.manual)
@@ -444,13 +450,22 @@ namespace
         if (active && action == "start")
             return { false, "already_active", "Event is already active." };
 
+        // Record accepted lifecycle requests only after validation passes so
+        // rejected or rate-limited attempts do not poison the dedupe ring.
+        if (request)
+        {
+            recent.lifecycleIds[recent.nextId] = request;
+            recent.nextId = (recent.nextId + 1) % recent.lifecycleIds.size();
+        }
+        recent.lastMutation = now;
+
         if (action != "start")
         {
             sGameEventMgr.StopEvent(id, true);
             // Native EnableEvent persists `game_event.disabled`. Only touch the
             // stock row when the operator explicitly left in-memory-only mode.
             if (!restart && !settings.inMemoryOnly &&
-                sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
+                CanCheckSchedule(event) && sGameEventMgr.CheckOneGameEvent(id, std::time(nullptr)))
                 sGameEventMgr.EnableEvent(id, false);
             if (sGameEventMgr.IsActiveEvent(id))
                 return { false, "native_failure", "The native stop did not make the event inactive." };
@@ -675,6 +690,10 @@ namespace
         void OnShutdown() override
         {
             ready = false;
+            persistenceTableReady = false;
+            settings = {};
+            auditSequence = 0;
+            nextRequestCleanup = {};
             accountRequests.clear();
             auditHistory.clear();
         }
@@ -689,7 +708,7 @@ namespace
             bool const inMemoryOk = ReadSwitch("AzerothEvents.InMemoryOnly", next.inMemoryOnly, "1");
             bool const persistOk = ReadSwitch("AzerothEvents.PersistLifecycle", next.persist, "0");
             bool const allowlistOk = ReadAllowlist(next.eventIds);
-            auto const refresh = sConfig.GetStringDefault("AzerothEvents.RefreshSeconds", "30");
+            auto const refresh = sConfig.GetStringDefault("AzerothEvents.RefreshSeconds", "0");
             bool const refreshOk = ParseNumber(refresh, 300, next.refreshSeconds) &&
                 (next.refreshSeconds == 0 || next.refreshSeconds >= 5);
             if (!enableOk || !manualOk || !restartOk || !inMemoryOk || !persistOk || !refreshOk || !allowlistOk)

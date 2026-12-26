@@ -26,6 +26,6 @@ AzerothEvents.InMemoryOnly = 1
 # Set both PersistLifecycle = 1 and InMemoryOnly = 0 to re-apply overrides after a server restart.
 AzerothEvents.PersistLifecycle = 0
 
-# Automatic refresh hint for open v2 addons, in seconds. 0 disables polling.
+# Automatic refresh hint for open v2 addons, in seconds. 0 disables polling (on-demand refresh).
 # Valid active intervals are 5 through 300 seconds.
-AzerothEvents.RefreshSeconds = 30
+AzerothEvents.RefreshSeconds = 0

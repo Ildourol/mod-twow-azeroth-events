@@ -200,9 +200,10 @@ button("Help", Text.help, window, 564, -59, 75, function()
 end)
 tooltip(refresh, Text.refresh, Text.tabTip)
 
+local appliedSearch = ""
 local search = CreateFrame("EditBox", "AzerothEventsSearch", window)
 search:SetPoint("TOPLEFT", window, "TOPLEFT", 20, -106)
-search:SetWidth(343)
+search:SetWidth(268)
 search:SetHeight(23)
 search:SetFontObject(GameFontHighlightSmall)
 search:SetBackdrop({
@@ -217,12 +218,18 @@ if search.SetTextInsets then
 end
 search:SetAutoFocus(false)
 search:SetMaxLetters(80)
-search:SetScript("OnEscapePressed", function() this:ClearFocus() end)
-search:SetScript("OnEnterPressed", function() this:ClearFocus() end)
-search:SetScript("OnTextChanged", function()
+local function applySearch()
+    appliedSearch = search:GetText() or ""
     offset = 0
+    search:ClearFocus()
     Addon.Render()
+end
+search:SetScript("OnEscapePressed", function()
+    this:SetText(appliedSearch)
+    this:ClearFocus()
 end)
+search:SetScript("OnEnterPressed", applySearch)
+local searchButton = button("SearchButton", Text.searchButton, window, 292, -106, 71, applySearch)
 local searchLabel = label(window, Text.search, "GameFontHighlightSmall", 24, -90, 339, 15)
 
 local groupFilter = button("GroupFilter", Text.allGroups, window, 20, -135, 125, function()
@@ -620,7 +627,7 @@ local function renderHeader(preference, busy, viewingHistory)
     setEnabled(historyTab, not busy and Addon.view ~= "history")
     setEnabled(refresh, not busy)
 
-    local controls = { search, searchLabel, groupFilter, stateFilter, sort }
+    local controls = { search, searchButton, searchLabel, groupFilter, stateFilter, sort }
     for _, control in ipairs(controls) do
         if viewingHistory then
             control:Hide()
@@ -644,7 +651,7 @@ local function renderRows(preference, busy, viewingHistory)
         rightHeader:SetText(Text.outcome)
     else
         visible = {}
-        local query = string.lower(search:GetText() or "")
+        local query = string.lower(appliedSearch)
         for _, row in ipairs(Addon.rows) do
             if filtered(row, preference, query) then
                 table.insert(visible, row)

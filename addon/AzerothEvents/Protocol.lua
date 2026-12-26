@@ -219,6 +219,12 @@ function Protocol.Receive(request, line)
     if type(line) ~= "string" then
         return "ignore"
     end
+    -- ClassicAPI's chat IconFilter escapes "|A" and "|T" as "||A" and "||T"
+    -- across server-delivered CHAT_MSG_SYSTEM lines. Restore those delimiters
+    -- before header matching and the 255-byte wire-length check.
+    if string.find(line, "^AZEROTHEVENTS|") then
+        line = string.gsub(line, "||([AT])", "|%1")
+    end
     local _, _, version, idText, kind, payload = string.find(line, "^AZEROTHEVENTS|([0-9]+)|([0-9]+)|([A-Z]+)|(.*)$")
     if version ~= "2" then
         if version and decimal(idText, 1, MaxRequestID) == request.id then
@@ -229,7 +235,7 @@ function Protocol.Receive(request, line)
     if decimal(idText, 1, MaxRequestID) ~= request.id then
         return "ignore"
     end
-    if string.len(line) > 255 or string.find(payload, "%c") then
+    if string.len(line) > 255 or string.find(payload, "[%z\1-\31\127]") then
         return "invalid"
     end
     if kind == "END" then

@@ -36,9 +36,9 @@ local function loadSettings()
     if type(settings.group) ~= "string" or not string.find(settings.group, "^[A-Za-z0-9_%-]+$") then
         settings.group = nil
     end
-    if settings.refresh ~= nil and settings.refresh ~= 0 and settings.refresh ~= 30
+    if settings.refresh ~= 0 and settings.refresh ~= 30
         and settings.refresh ~= 60 and settings.refresh ~= 120 then
-        settings.refresh = nil
+        settings.refresh = 0
     end
     settings.minimap = settings.minimap ~= false
 
@@ -64,11 +64,14 @@ end
 
 local function refreshPeriod()
     local preference = Addon.settings.refresh
-    local minimum = Addon.serverRefresh
-    if preference == 0 or minimum == 0 then
+    if not preference or preference == 0 then
         return nil
     end
-    return math.max(preference or minimum or 30, minimum or 30)
+    local minimum = Addon.serverRefresh
+    if minimum == 0 then
+        return nil
+    end
+    return math.max(preference, minimum or preference)
 end
 
 function Addon.ResetRefresh()
@@ -83,6 +86,10 @@ local function failure(message, request, connection)
     Addon.detail = nil
     if connection then
         Addon.connection = connection
+        if connection == "offline" or connection == "incompatible" then
+            Addon.serverRefresh = nil
+            Addon.serverTime = nil
+        end
     end
     if request and Protocol.IsMutation(request.verb) then
         message = message .. " " .. Text.uncertain
@@ -109,7 +116,7 @@ local function send(verb, value)
     local requestID = settings.requestID + 1
     local command = Protocol.Command(verb, requestID, value)
     if not command then
-        failure(Text.dispatchFailed)
+        failure(Text.dispatchFailed, nil, "offline")
         return false
     end
     settings.requestID = math.mod(requestID, Protocol.maxRequestID)
@@ -179,7 +186,7 @@ function Addon.SetView(view)
     if view == "history" then
         Addon.history = {}
     end
-    Addon.Refresh()
+    setStatus(Text.idle, false)
     return true
 end
 
@@ -240,7 +247,10 @@ function Addon.SetVisible(visible)
     end
     Addon.visible = visible
     if visible then
-        Addon.reopenRefresh = not Addon.Refresh(true)
+        Addon.reopenRefresh = nil
+        if not Addon.pending and not Addon.job and Addon.stale then
+            setStatus(Text.idle, false)
+        end
     elseif Addon.job then
         Addon.job = nil
         if Addon.pending and not Protocol.IsMutation(Addon.pending.verb) then
@@ -390,17 +400,16 @@ local function receive(line)
     end
 end
 
-local chatHooked = false
 local function hookChat()
-    if chatHooked or type(ChatFrame_OnEvent) ~= "function" then
+    if Addon.chatHooked or type(ChatFrame_OnEvent) ~= "function" then
         return
     end
-    chatHooked = true
+    Addon.chatHooked = true
     local previousChatFrameOnEvent = ChatFrame_OnEvent
     ChatFrame_OnEvent = function(chatEvent)
         local activeEvent = chatEvent or event
         if activeEvent == "CHAT_MSG_SYSTEM" and type(arg1) == "string"
-            and string.find(arg1, "^AZEROTHEVENTS|") then
+            and string.find(arg1, "^AZEROTHEVENTS|[0-9]+|[0-9]+|") then
             return
         end
         return previousChatFrameOnEvent(chatEvent)
