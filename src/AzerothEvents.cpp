@@ -502,10 +502,10 @@ namespace
     bool HandleCommand(ChatHandler* handler, char* args)
     {
         WorldSession* session = handler->GetSession();
-        if (!session || session->GetSecurity() < SEC_ADMINISTRATOR)
+        if (!session || session->GetSecurity() < SEC_GAMEMASTER)
         {
-            sLog.outInfo("[AzerothEvents] account=%u denied by administrator permission check", session ? session->GetAccountId() : 0u);
-            handler->SendSysMessage("Azeroth Events requires an in-game administrator session.");
+            sLog.outInfo("[AzerothEvents] account=%u denied by gamemaster permission check", session ? session->GetAccountId() : 0u);
+            handler->SendSysMessage("Azeroth Events requires an in-game GM (level 3+) session.");
             return true;
         }
 
@@ -642,7 +642,7 @@ namespace
 
         std::vector<ChatCommand> GetCommands() const override
         {
-            ChatCommand cmd("azerothevents", SEC_ADMINISTRATOR, false, nullptr, "Usage: .azerothevents help", nullptr);
+            ChatCommand cmd("azerothevents", SEC_GAMEMASTER, false, nullptr, "Usage: .azerothevents help", nullptr);
             cmd.ModuleHandler = &HandleCommand;
             return { cmd };
         }
